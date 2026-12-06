@@ -9,6 +9,7 @@ import {
   type WebsiteIntakeInput,
 } from '../../lib/crm-website';
 import { bookingTimezones } from '../../lib/crm-booking';
+import { WEBSITE_TEMPLATES, websiteTemplateById, websiteTemplateIdFromIndustry } from '../../lib/website-templates.mjs';
 
 const empty: WebsiteIntakeInput = {
   publicName: '',
@@ -38,6 +39,7 @@ export default function WebsiteIntake() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [complete, setComplete] = useState(false);
+  const [templateId, setTemplateId] = useState('general');
 
   useEffect(() => {
     if (!workspace.websiteEnabled) return;
@@ -47,9 +49,11 @@ export default function WebsiteIntake() {
       .then(profile => {
         if (stopped || !profile) return;
         setComplete(profile.intake_complete === true);
+        const industry = profile.industry ?? '';
+        setTemplateId(websiteTemplateIdFromIndustry(industry));
         setInput({
           publicName: profile.public_name ?? workspace.name,
-          industry: profile.industry ?? '',
+          industry,
           description: profile.description ?? '',
           publicEmail: profile.public_email ?? '',
           publicPhone: profile.public_phone ?? '',
@@ -72,6 +76,22 @@ export default function WebsiteIntake() {
 
   function setField<Key extends keyof WebsiteIntakeInput>(key: Key, value: WebsiteIntakeInput[Key]) {
     setInput(current => ({ ...current, [key]: value }));
+  }
+
+  function applyTemplate(nextId: string) {
+    const template = websiteTemplateById(nextId);
+    if (!template) return;
+    setTemplateId(template.id);
+    setInput(current => ({
+      ...current,
+      industry: template.industry || current.industry,
+      brandPrimary: template.brandPrimary,
+      brandSecondary: template.brandSecondary,
+      typographyPreference: template.typographyPreference,
+      styleDirection: template.styleDirection,
+      primaryCtaLabel: template.primaryCtaLabel,
+      primaryCtaHref: workspace.slug ? `/book/${workspace.slug}` : template.primaryCtaHref,
+    }));
   }
 
   async function persist(markComplete: boolean) {
@@ -122,10 +142,30 @@ export default function WebsiteIntake() {
       {!loading && (
         <form className="mt-8 space-y-6" onSubmit={event => { void onSave(event); }}>
           <div className="rounded-xl border border-gray-800 bg-[#0d1424] p-5">
+            <h2 className="text-lg font-semibold">Website template</h2>
+            <p className="mt-2 text-sm text-gray-400">Pick a starting structure. Tattoo shop uses a dark studio draft with consult booking CTAs.</p>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              {WEBSITE_TEMPLATES.map(template => (
+                <button
+                  key={template.id}
+                  type="button"
+                  onClick={() => applyTemplate(template.id)}
+                  className={`rounded-lg border px-4 py-3 text-left ${templateId === template.id ? 'border-[#2283B8] bg-[#2283B8]/15' : 'border-gray-700'}`}
+                >
+                  <span className="block font-semibold text-white">{template.label}</span>
+                  <span className="mt-1 block text-sm text-gray-400">{template.blurb}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="rounded-xl border border-gray-800 bg-[#0d1424] p-5">
             <h2 className="text-lg font-semibold">Public business information</h2>
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
               <label className="text-sm text-gray-300">Business name<input className={fieldClass} required value={input.publicName} onChange={event => setField('publicName', event.target.value)} /></label>
-              <label className="text-sm text-gray-300">Industry<input className={fieldClass} value={input.industry} onChange={event => setField('industry', event.target.value)} /></label>
+              <label className="text-sm text-gray-300">Industry<input className={fieldClass} value={input.industry} onChange={event => {
+                setField('industry', event.target.value);
+                setTemplateId(websiteTemplateIdFromIndustry(event.target.value));
+              }} /></label>
               <label className="sm:col-span-2 text-sm text-gray-300">Public description<textarea className={`${fieldClass} min-h-28 py-3`} value={input.description} onChange={event => setField('description', event.target.value)} /></label>
               <label className="text-sm text-gray-300">Public email<input type="email" className={fieldClass} value={input.publicEmail} onChange={event => setField('publicEmail', event.target.value)} /></label>
               <label className="text-sm text-gray-300">Public phone<input className={fieldClass} value={input.publicPhone} onChange={event => setField('publicPhone', event.target.value)} /></label>

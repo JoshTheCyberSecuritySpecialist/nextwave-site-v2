@@ -94,7 +94,8 @@ function parseGeneratedJson(raw) {
 }
 
 function buildPrompt(profile, maxPages, bookingPath = '') {
-  return [
+  const tattoo = typeof profile.industry === 'string' && /\btattoo\b/i.test(profile.industry);
+  const lines = [
     `Create a ${maxPages}-page business website draft as JSON.`,
     `schemaVersion must be ${WEBSITE_SCHEMA_VERSION}.`,
     `Business public name: ${profile.public_name}`,
@@ -104,14 +105,24 @@ function buildPrompt(profile, maxPages, bookingPath = '') {
     `Public phone: ${profile.public_phone || 'not provided'}`,
     `Location: ${profile.location_text || 'not provided'}`,
     `Service area: ${profile.service_area || 'not provided'}`,
-    `Primary CTA: ${profile.primary_cta_label || (bookingPath ? 'Book an appointment' : 'Contact us')}`,
+    `Primary CTA: ${profile.primary_cta_label || (bookingPath ? (tattoo ? 'Book a consult' : 'Book an appointment') : 'Contact us')}`,
     bookingPath ? `Booking path (use for primary CTA href): ${bookingPath}` : 'Booking is not included; use /contact and a contact_form section.',
-    `Brand primary: ${profile.brand_primary || '#2283B8'}`,
-    `Style direction: ${profile.style_direction || 'clean professional'}`,
+    `Brand primary: ${profile.brand_primary || (tattoo ? '#C9A227' : '#2283B8')}`,
+    `Style direction: ${profile.style_direction || (tattoo ? 'dark studio, bold type, portfolio-first' : 'clean professional')}`,
     'Include a home page plus additional pages only when enough facts exist.',
     'Include a contact_form section on the contact page for working message submissions.',
     'Never fabricate missing contact details.',
-  ].join('\n');
+  ];
+  if (tattoo) {
+    lines.push(
+      'This is a tattoo shop. Prefer dark theme secondary near #0A0A0A and a strong accent primary.',
+      'Home should include hero, about the shop, steps for consult to session, and a booking or contact CTA.',
+      'Services page should cover custom work, cover-ups, and touch-ups only when those services are implied; otherwise keep generic tattoo services and an FAQ about deposits and prep.',
+      'Do not invent artist names, awards, or portfolio images. Leave unfinished notes for missing shop facts.',
+      'Wire CTAs to the booking path when provided.',
+    );
+  }
+  return lines.join('\n');
 }
 
 export function createWebsiteGenerator({

@@ -143,11 +143,149 @@ export function validateWebsiteContent(raw, { maxPages = 3 } = {}) {
   };
 }
 
+/** Industry strings that select the Tattoo shop website template. */
+export function isTattooShopIndustry(industry) {
+  if (typeof industry !== 'string') return false;
+  return /\btattoo\b/i.test(industry.trim());
+}
+
+function fixtureTattooWebsiteContent({ name, summary, maxPages, bookHref }) {
+  const primaryCta = bookHref
+    ? { ctaLabel: 'Book a consult', ctaHref: bookHref }
+    : { ctaLabel: 'Request a consult', ctaHref: '/contact' };
+  const pages = [
+    {
+      type: 'home',
+      slug: 'home',
+      title: name,
+      description: summary.slice(0, 160),
+      sections: [
+        {
+          id: 'hero',
+          type: 'hero',
+          title: name,
+          body: summary,
+          ...primaryCta,
+          items: [],
+        },
+        {
+          id: 'about-shop',
+          type: 'about',
+          title: `About ${name}`,
+          body: `${name} is a tattoo shop draft. Replace this with your studio story, artists, and house style before publishing.`,
+          items: [],
+        },
+        {
+          id: 'how-it-works',
+          type: 'steps',
+          title: 'How booking works',
+          body: 'Keep these steps honest for your shop.',
+          items: [
+            { key: 'step-1', name: 'Share your idea', description: 'Send references, placement, size, and timing that works for you.' },
+            { key: 'step-2', name: 'Consult and design', description: 'Confirm style, budget range, and whether a deposit is required.' },
+            { key: 'step-3', name: 'Session day', description: 'Arrive on time for the appointment you booked.' },
+          ],
+        },
+        {
+          id: 'home-cta',
+          type: 'contact_cta',
+          title: 'Ready to book?',
+          body: bookHref
+            ? 'Open the booking page to choose a consult or session time.'
+            : 'Send a message with your idea and preferred timing.',
+          ...primaryCta,
+          items: [],
+        },
+      ],
+    },
+    {
+      type: 'services',
+      slug: 'services',
+      title: 'Styles and services',
+      description: `Tattoo services at ${name}.`,
+      sections: [
+        {
+          id: 'styles',
+          type: 'services_list',
+          title: 'What we tattoo',
+          body: 'Replace these labels with the styles and services your shop actually offers.',
+          items: [
+            { key: 'custom', name: 'Custom tattoos', description: 'Original pieces designed with you before the session.' },
+            { key: 'cover-up', name: 'Cover-ups', description: 'Plan a redesign that works with existing ink.' },
+            { key: 'touch-up', name: 'Touch-ups', description: 'Refresh healed work when your artist recommends it.' },
+          ],
+        },
+        {
+          id: 'shop-faq',
+          type: 'faq',
+          title: 'Common questions',
+          body: 'Edit answers to match your shop policies.',
+          items: [
+            { key: 'faq-1', name: 'Do I need a deposit?', description: 'Add your deposit and cancellation policy here.' },
+            { key: 'faq-2', name: 'How do I prepare?', description: 'List aftercare basics and what to bring on the day.' },
+            { key: 'faq-3', name: 'Can I bring references?', description: 'Yes. Clear photos and size notes help the consult.' },
+          ],
+        },
+      ],
+    },
+    {
+      type: 'contact',
+      slug: 'contact',
+      title: 'Contact',
+      description: `Contact ${name}.`,
+      sections: [
+        {
+          id: 'contact-form',
+          type: 'contact_form',
+          title: 'Send a message',
+          body: 'Messages go to the shop inbox. This does not create a CRM customer record.',
+          items: [],
+        },
+        {
+          id: 'hours',
+          type: 'hours',
+          title: 'Studio hours',
+          body: 'Replace with your real weekly hours before publishing.',
+          items: [
+            { key: 'day-1', name: 'Tuesday to Saturday', description: 'By appointment' },
+            { key: 'day-2', name: 'Sunday and Monday', description: 'Closed' },
+          ],
+        },
+        ...(bookHref ? [{
+          id: 'contact-book',
+          type: 'contact_cta',
+          title: 'Book online',
+          body: 'Choose a consult or session on the booking page.',
+          ctaLabel: 'Open booking',
+          ctaHref: bookHref,
+          items: [],
+        }] : []),
+      ],
+    },
+  ].slice(0, Math.max(1, Math.min(maxPages, 3)));
+
+  return validateWebsiteContent({
+    schemaVersion: WEBSITE_SCHEMA_VERSION,
+    pages,
+    theme: { primary: '#C9A227', secondary: '#0A0A0A', font: 'Source Sans 3' },
+    navigation: pages.map((page, index) => ({
+      label: page.type === 'home' ? 'Home' : page.title,
+      href: page.slug === 'home' ? '/' : `/${page.slug}`,
+      order: index,
+    })),
+    meta: { title: `${name} | Tattoo shop`, description: summary.slice(0, 160) },
+    unfinished: ['Tattoo shop fixture draft — replace copy and hours before publishing.'],
+  }, { maxPages });
+}
+
 export function fixtureWebsiteContent({ businessName, industry, description, maxPages = 3, bookingPath = '' } = {}) {
   const name = text(businessName, 200, { required: true, min: 1 });
   const industryLabel = text(industry, 120) || 'local services';
   const summary = text(description, 800) || `${name} provides ${industryLabel} with clear communication and reliable scheduling.`;
   const bookHref = typeof bookingPath === 'string' && INTERNAL_HREF.test(bookingPath) ? bookingPath : '';
+  if (isTattooShopIndustry(industryLabel)) {
+    return fixtureTattooWebsiteContent({ name, summary, maxPages, bookHref });
+  }
   const primaryCta = bookHref
     ? { ctaLabel: 'Book an appointment', ctaHref: bookHref }
     : { ctaLabel: 'Contact us', ctaHref: '/contact' };

@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fixtureWebsiteContent, validateWebsiteContent, WEBSITE_SCHEMA_VERSION } from '../server/website-schema.mjs';
+import { readFile } from 'node:fs/promises';
+import { fixtureWebsiteContent, isTattooShopIndustry, validateWebsiteContent, WEBSITE_SCHEMA_VERSION } from '../server/website-schema.mjs';
+import { LOOKS } from '../src/lib/website-sections.mjs';
+import { WEBSITE_TEMPLATES, websiteTemplateIdFromIndustry } from '../src/lib/website-templates.mjs';
 
 test('fixture content validates within page limits', () => {
   const content = fixtureWebsiteContent({
@@ -13,6 +16,38 @@ test('fixture content validates within page limits', () => {
   assert.ok(content.pages.length <= 3);
   assert.ok(content.pages.some(page => page.slug === 'home'));
   assert.ok(content.unfinished.some(item => /fixture/i.test(item)));
+});
+
+test('tattoo shop industry selects the vertical fixture and studio look', () => {
+  assert.equal(isTattooShopIndustry('Tattoo shop'), true);
+  assert.equal(isTattooShopIndustry('dentistry'), false);
+  assert.equal(websiteTemplateIdFromIndustry('Custom tattoo studio'), 'tattoo-shop');
+  assert.ok(WEBSITE_TEMPLATES.some(entry => entry.id === 'tattoo-shop'));
+  assert.ok(LOOKS.some(entry => entry.id === 'tattoo'));
+
+  const content = fixtureWebsiteContent({
+    businessName: 'Ink Harbor',
+    industry: 'Tattoo shop',
+    description: 'Custom tattoos, cover-ups, and consult-first booking for local clients.',
+    maxPages: 3,
+    bookingPath: '/book/ink-harbor',
+  });
+  assert.equal(content.theme.primary, '#C9A227');
+  assert.equal(content.theme.secondary, '#0A0A0A');
+  assert.ok(content.pages.some(page => page.slug === 'services'));
+  const home = content.pages.find(page => page.slug === 'home');
+  assert.ok(home.sections.some(section => section.type === 'steps'));
+  assert.ok(home.sections.some(section => section.ctaHref === '/book/ink-harbor'));
+  const services = content.pages.find(page => page.slug === 'services');
+  assert.ok(services.sections.some(section => section.type === 'faq'));
+  assert.ok(content.unfinished.some(item => /tattoo shop/i.test(item)));
+});
+
+test('website intake exposes the tattoo shop template picker', async () => {
+  const source = await readFile(new URL('../src/pages/crm/WebsiteIntake.tsx', import.meta.url), 'utf8');
+  assert.match(source, /WEBSITE_TEMPLATES/);
+  assert.match(source, /Tattoo shop/);
+  assert.match(source, /applyTemplate/);
 });
 
 test('validation rejects fabricated testimonials and oversized page counts', () => {

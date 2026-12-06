@@ -70,6 +70,14 @@ export const LOOKS = Object.freeze([
     font: 'Source Sans 3',
     stack: ['hero', 'steps', 'services_list', 'hours', 'faq', 'contact_cta'],
   },
+  {
+    id: 'tattoo',
+    label: 'Tattoo shop',
+    primary: '#C9A227',
+    secondary: '#0A0A0A',
+    font: 'Source Sans 3',
+    stack: ['hero', 'about', 'steps', 'services_list', 'faq', 'contact_cta'],
+  },
 ]);
 
 const ITEM_FIELDS = {
