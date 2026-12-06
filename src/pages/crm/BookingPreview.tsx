@@ -50,31 +50,31 @@ export default function BookingPreview() {
     let stopped = false;
     setLoading(true);
     setError('');
+    setAppearanceErrorText('');
     Promise.all([
       getBookingSettings(workspace.organizationId),
       listServices(workspace.organizationId),
       listWeeklyHours(workspace.organizationId),
-      getBookingAppearance(workspace.organizationId).catch(() => null),
-    ]).then(([nextSettings, nextServices, schedule, appearance]) => {
+    ]).then(([nextSettings, nextServices, schedule]) => {
       if (stopped) return;
       setSettings(nextSettings);
       setServices(nextServices.filter(service => service.active));
       setWindows(schedule.windows);
       if (!nextSettings) setError('Booking settings are not available for this workspace.');
-      if (appearance) {
-        setAppearanceState(appearance);
-        setDraft(appearance.draft);
-      } else if (nextSettings) {
-        const fallback = emptyAppearance({
-          heading: nextSettings.business_name,
-          welcome_message: nextSettings.booking_intro,
-          accent_color: nextSettings.brand_accent ?? nextSettings.brand_primary ?? '#2283B8',
-        });
-        setDraft(fallback);
-      }
     }).catch(reason => {
       if (!stopped) setError(bookingError(reason, 'The booking page could not be loaded.'));
     }).finally(() => { if (!stopped) setLoading(false); });
+
+    getBookingAppearance(workspace.organizationId)
+      .then(appearance => {
+        if (stopped) return;
+        setAppearanceState(appearance);
+        setDraft(appearance.draft);
+      })
+      .catch(reason => {
+        if (!stopped) setAppearanceErrorText(appearanceError(reason, 'Booking appearance could not be loaded.'));
+      });
+
     return () => { stopped = true; };
   }, [workspace.organizationId]);
 
@@ -106,12 +106,13 @@ export default function BookingPreview() {
     try {
       const saved = await saveBookingAppearanceDraft(workspace.organizationId, draft);
       setDraft(saved.draft);
-      setAppearanceState(current => current ? {
-        ...current,
+      setAppearanceState(current => ({
         draft: saved.draft,
         published: saved.published,
+        defaults: current?.defaults ?? saved.draft,
         updated_at: saved.updated_at,
-      } : current);
+        logos: current?.logos ?? [],
+      }));
       setAppearanceNotice('Draft saved. The public booking page is unchanged until you publish.');
     } catch (reason) {
       setAppearanceErrorText(appearanceError(reason, 'Appearance draft could not be saved.'));
@@ -276,7 +277,14 @@ export default function BookingPreview() {
                         <button
                           type="button"
                           className="min-h-11 w-full rounded-lg border border-gray-700 px-3 text-left text-sm hover:border-[#2283B8]"
-                          onClick={() => setDraft(current => ({ ...current, logo_path: logo.storage_path }))}
+                          onClick={() => {
+                            const path = logo.storage_path.startsWith('assets/') ? `/${logo.storage_path}` : logo.storage_path;
+                            if (!/^(https:\/\/|\/)/i.test(path)) {
+                              setAppearanceErrorText('That workspace logo path cannot be used until it has a public URL.');
+                              return;
+                            }
+                            setDraft(current => ({ ...current, logo_path: path }));
+                          }}
                         >
                           {logo.alt_text || logo.storage_path}
                         </button>

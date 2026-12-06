@@ -1,13 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { validateWebsiteContent } from '../server/website-schema.mjs';
 import {
   applyLook,
+  assessPublishIssues,
   insertSection,
+  moveItem,
   moveSectionBy,
   patchSection,
+  patchTheme,
   placeholderKey,
   removeSection,
+  syncPlaceholders,
 } from '../src/lib/website-sections.mjs';
 
 function siteWithHeroAndServices() {
@@ -91,4 +96,77 @@ test('a starter look can update colors without replacing sections', () => {
   assert.deepEqual(replaced.pages[0].sections.map(section => section.type), ['hero', 'steps', 'services_list', 'hours', 'faq', 'contact_cta']);
   assert.ok(replaced.unfinished.some(item => item.startsWith('placeholder:')));
   assert.equal(validateWebsiteContent(replaced, { maxPages: 3 }).pages[0].sections.length, 6);
+});
+
+test('published Book Now links fall back to contact when booking is off', async () => {
+  const renderer = await readFile(new URL('../src/components/website/WebsiteRenderer.tsx', import.meta.url), 'utf8');
+  assert.match(renderer, /bookingPath \|\| '\/contact'/);
+  assert.match(renderer, /href\.startsWith\('\/book\/'\)/);
+  const studio = await readFile(new URL('../src/pages/crm/WebsiteStudio.tsx', import.meta.url), 'utf8');
+  assert.match(studio, /getBookingPublication/);
+  assert.match(studio, /Book buttons go to Contact/);
+  assert.match(studio, /Save your draft before publishing/);
+  const generator = await readFile(new URL('../server/website-generator.mjs', import.meta.url), 'utf8');
+  assert.match(generator, /booking_published/);
+});
+
+test('tattoo look and fixture unfinished clear after owners replace example copy', () => {
+  const start = {
+    ...siteWithHeroAndServices(),
+    unfinished: ['Tattoo shop fixture draft — replace copy and hours before publishing.'],
+  };
+  const tattoo = applyLook(start, 'tattoo', { replaceSections: true });
+  assert.equal(tattoo.theme.primary, '#C9A227');
+  assert.deepEqual(tattoo.pages[0].sections.map(section => section.type), ['hero', 'about', 'gallery', 'steps', 'services_list', 'faq', 'contact_cta']);
+  assert.ok(tattoo.unfinished.some(item => item.startsWith('placeholder:')));
+  assert.equal(tattoo.unfinished.includes('Tattoo shop fixture draft — replace copy and hours before publishing.'), false);
+
+  const cleaned = structuredClone(tattoo);
+  for (const page of cleaned.pages) {
+    for (const section of page.sections) {
+      section.title = `${section.type} ready`;
+      section.body = 'Owner-written copy for publishing.';
+      section.ctaLabel = section.ctaLabel ? 'Contact us' : section.ctaLabel;
+      section.ctaHref = section.ctaHref || '/contact';
+      section.items = (section.items || []).map((item, index) => ({
+        ...item,
+        name: `Item ${index + 1}`,
+        description: 'Ready for customers.',
+        imageUrl: section.type === 'gallery' ? `https://cdn.example.test/photo-${index + 1}.jpg` : item.imageUrl,
+      }));
+    }
+  }
+  const synced = syncPlaceholders(cleaned);
+  assert.deepEqual(synced.unfinished, []);
+
+  const branded = patchTheme(synced, { primary: '#AABBCC', secondary: '#111111', font: 'IBM Plex Sans', logoUrl: 'https://cdn.example.test/logo.png' });
+  assert.equal(branded.theme.primary, '#AABBCC');
+  assert.equal(branded.theme.font, 'IBM Plex Sans');
+  assert.equal(branded.theme.logoUrl, 'https://cdn.example.test/logo.png');
+
+  const gallery = branded.pages[0].sections.find(section => section.type === 'gallery');
+  const reordered = moveItem(branded, 'home', gallery.id, 0, 2);
+  assert.equal(reordered.pages[0].sections.find(section => section.type === 'gallery').items[2].name, 'Item 1');
+
+  const withBookingCta = patchSection(branded, 'home', branded.pages[0].sections.find(section => section.type === 'contact_cta').id, {
+    ctaHref: '/book/ink-harbor',
+    ctaLabel: 'Book a consult',
+  });
+  const issues = assessPublishIssues(withBookingCta, { bookingPath: null });
+  assert.equal(issues.canPublish, true);
+  assert.ok(issues.warnings.some(item => /booking page is off/i.test(item.message)));
+});
+
+test('studio source keeps outline, branding, and mobile panes', async () => {
+  const studio = await readFile(new URL('../src/components/website/SectionStudio.tsx', import.meta.url), 'utf8');
+  assert.match(studio, /Section outline/);
+  assert.match(studio, /Site branding/);
+  assert.match(studio, /WebsiteMediaPicker/);
+  assert.match(studio, /Outline/);
+  assert.match(studio, /scrollIntoView/);
+  const page = await readFile(new URL('../src/pages/crm/WebsiteStudio.tsx', import.meta.url), 'utf8');
+  assert.match(page, /Before you publish/);
+  assert.match(page, /Open site/);
+  assert.match(page, /Copy link/);
+  assert.match(page, /assessPublishIssues/);
 });

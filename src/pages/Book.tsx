@@ -58,7 +58,14 @@ export default function Book() {
     setSlotsLoading(true);
     setError('');
     loadOpenSlots(page.slug, service.id)
-      .then(next => { if (!stopped) setSlots(next); })
+      .then(next => {
+        if (stopped) return;
+        setSlots(next);
+        setSlot(current => {
+          if (!current) return null;
+          return next.some(item => item.starts_at === current.starts_at) ? current : null;
+        });
+      })
       .catch(reason => { if (!stopped) setError(guestBookingError(reason, 'Open times could not be loaded.')); })
       .finally(() => { if (!stopped) setSlotsLoading(false); });
     return () => { stopped = true; };
@@ -66,16 +73,17 @@ export default function Book() {
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!page || !service || !slot) return;
+    if (!page || !service || !slot || saving) return;
     setSaving(true);
     setError('');
-    const submissionParts = `${page.slug}:${service.id}:${slot.starts_at}:${email.trim().toLowerCase()}`;
+    const chosen = slot;
+    const submissionParts = `${page.slug}:${service.id}:${chosen.starts_at}:${email.trim().toLowerCase()}`;
     const key = submissionKey(submissionParts);
     try {
       const next = await createGuestBooking({
         slug: page.slug,
         serviceId: service.id,
-        startsAt: slot.starts_at,
+        startsAt: chosen.starts_at,
         guestName: name,
         guestEmail: email,
         guestPhone: phone,
@@ -84,11 +92,19 @@ export default function Book() {
       setReceipt(next);
     } catch (reason) {
       const raw = reason && typeof reason === 'object' && 'message' in reason ? String(reason.message) : '';
-      if (raw.includes('booking was cancelled')) clearSubmissionKey(submissionParts);
+      if (raw.includes('booking was cancelled') || raw.includes('appointment conflict') || raw.includes('slot is not open')) {
+        clearSubmissionKey(submissionParts);
+      }
       setError(guestBookingError(reason, 'The appointment could not be booked.'));
       setSlotsLoading(true);
       loadOpenSlots(page.slug, service.id)
-        .then(setSlots)
+        .then(next => {
+          setSlots(next);
+          setSlot(current => {
+            if (!current) return null;
+            return next.some(item => item.starts_at === current.starts_at) ? current : null;
+          });
+        })
         .catch(() => undefined)
         .finally(() => setSlotsLoading(false));
     } finally {
@@ -115,7 +131,11 @@ export default function Book() {
     <div className={`min-h-screen px-4 py-10 ${appearance.theme === 'light' ? 'bg-[#f4f7fb] text-[#0A0F1E]' : 'bg-[#0A0F1E] text-white'}`}>
       <main className="mx-auto max-w-2xl">
         {loading && <div className="h-64 animate-pulse rounded-xl bg-[#0d1424]/40" />}
-        {error && <p role="alert" className="mb-4 text-red-600 dark:text-red-200">{error}</p>}
+        {error && (
+          <p role="alert" className={`mb-4 ${appearance.theme === 'light' ? 'text-red-700' : 'text-red-200'}`}>
+            {error}
+          </p>
+        )}
         {!loading && missing && <h1 className="text-3xl font-bold">This booking page is not available.</h1>}
         {!loading && page && (
           <BookingPageChrome

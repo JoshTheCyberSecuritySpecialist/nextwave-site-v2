@@ -90,7 +90,8 @@ export default function WebsiteIntake() {
       typographyPreference: template.typographyPreference,
       styleDirection: template.styleDirection,
       primaryCtaLabel: template.primaryCtaLabel,
-      primaryCtaHref: workspace.slug ? `/book/${workspace.slug}` : template.primaryCtaHref,
+      // Default to contact until booking is published; owners can set /book/{slug} explicitly.
+      primaryCtaHref: template.primaryCtaHref,
     }));
   }
 
@@ -177,6 +178,7 @@ export default function WebsiteIntake() {
                 </select>
               </label>
               <label className="text-sm text-gray-300">Primary CTA label<input className={fieldClass} value={input.primaryCtaLabel} onChange={event => setField('primaryCtaLabel', event.target.value)} /></label>
+              <label className="text-sm text-gray-300">Primary CTA link<input className={fieldClass} value={input.primaryCtaHref} onChange={event => setField('primaryCtaHref', event.target.value)} placeholder="/contact or /book/your-slug" /></label>
             </div>
           </div>
           <div className="rounded-xl border border-gray-800 bg-[#0d1424] p-5">

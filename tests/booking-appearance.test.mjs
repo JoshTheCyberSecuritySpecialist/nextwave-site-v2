@@ -111,17 +111,24 @@ test('appearance helpers keep readable contrast rules in the editor module', asy
   const source = await readFile(new URL('../src/lib/booking-appearance.ts', import.meta.url), 'utf8');
   assert.match(source, /luminance > 0\.62/);
   assert.match(source, /Accent color must be a six-digit hex value/);
+  assert.ok(source.includes("/^assets\\//i") || source.includes('/^assets\\//i'));
   const chrome = await readFile(new URL('../src/components/booking/BookingPageChrome.tsx', import.meta.url), 'utf8');
   assert.match(chrome, /Preview only/);
   assert.match(chrome, /interactive = true/);
+  assert.match(chrome, /headingColor/);
+  assert.doesNotMatch(chrome, /dark:/);
   const preview = await readFile(new URL('../src/pages/crm/BookingPreview.tsx', import.meta.url), 'utf8');
   assert.match(preview, /Save draft/);
   assert.match(preview, /Publish appearance/);
   assert.match(preview, /Reset to inherited/);
   assert.match(preview, /interactive=\{false\}/);
+  assert.match(preview, /getBookingAppearance\(/);
   const book = await readFile(new URL('../src/pages/Book.tsx', import.meta.url), 'utf8');
   assert.match(book, /BookingPageChrome/);
   assert.match(book, /button_label/);
+  assert.match(book, /appointment conflict/);
+  assert.match(book, /next\.some\(item => item\.starts_at === current\.starts_at\)/);
+  assert.doesNotMatch(book, /dark:text-red/);
 });
 
 test('appearance draft stays private until publish and workspaces stay isolated', async () => {
@@ -130,6 +137,7 @@ test('appearance draft stays private until publish and workspaces stay isolated'
     await db.exec(bootstrap);
     const applied = await applyMigrations(db);
     assert.ok(applied.includes('20261205120000_booking_appearance.sql'));
+    assert.ok(applied.includes('20261206140000_booking_appearance_hardening.sql'));
 
     const { orgA, orgB } = await seedWorkspaces(db);
     const slugA = (await db.query(`select slug from organizations where id = $1`, [orgA])).rows[0].slug;
@@ -220,6 +228,28 @@ test('appearance draft stays private until publish and workspaces stay isolated'
         [orgA, JSON.stringify({ accent_color: 'not-a-color', theme: 'dark' })],
       ),
       /invalid appearance accent/,
+    );
+    await assert.rejects(
+      db.query(
+        `select booking_appearance_save_draft($1::uuid, $2::jsonb)`,
+        [orgA, JSON.stringify({ logo_path: 'org-a/private-logo.png', theme: 'dark', accent_color: '#112233' })],
+      ),
+      /invalid appearance logo/,
+    );
+    const normalizedLogo = json((await db.query(
+      `select booking_appearance_save_draft($1::uuid, $2::jsonb) as result`,
+      [orgA, JSON.stringify({ logo_path: 'assets/public-logo.png', theme: 'dark', accent_color: '#112233', heading: 'Harbor' })],
+    )).rows[0].result);
+    assert.equal(normalizedLogo.draft.logo_path, '/assets/public-logo.png');
+
+    await useRole(db, 'authenticated', { id: userB, email: 'owner-b@example.test' });
+    await assert.rejects(
+      db.query(`select booking_appearance_get($1::uuid)`, [orgA]),
+      /unauthorized/,
+    );
+    await assert.rejects(
+      db.query(`select booking_appearance_defaults($1::uuid)`, [orgA]),
+      /unauthorized/,
     );
     await db.exec('reset role');
   } finally {

@@ -37,9 +37,12 @@ test('tattoo shop industry selects the vertical fixture and studio look', () => 
   assert.ok(content.pages.some(page => page.slug === 'services'));
   const home = content.pages.find(page => page.slug === 'home');
   assert.ok(home.sections.some(section => section.type === 'steps'));
+  assert.ok(home.sections.some(section => section.type === 'gallery'));
   assert.ok(home.sections.some(section => section.ctaHref === '/book/ink-harbor'));
   const services = content.pages.find(page => page.slug === 'services');
   assert.ok(services.sections.some(section => section.type === 'faq'));
+  const contact = content.pages.find(page => page.slug === 'contact');
+  assert.ok(contact.sections.some(section => section.type === 'text'));
   assert.ok(content.unfinished.some(item => /tattoo shop/i.test(item)));
 });
 

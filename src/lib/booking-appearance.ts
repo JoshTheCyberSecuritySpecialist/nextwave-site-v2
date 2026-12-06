@@ -59,9 +59,10 @@ export function emptyAppearance(overrides: Partial<BookingAppearance> = {}): Boo
 export function normalizeAppearanceInput(input: BookingAppearance): BookingAppearance {
   const accent = input.accent_color?.trim() || null;
   if (accent && !HEX.test(accent)) throw Error('Accent color must be a six-digit hex value.');
-  const logo = input.logo_path?.trim() || null;
+  let logo = input.logo_path?.trim() || null;
   if (logo && logo.length > 500) throw Error('Logo path is too long.');
-  if (logo && !/^(https:\/\/|\/|assets\/)/i.test(logo)) throw Error('Logo must be an https URL or workspace asset path.');
+  if (logo && /^assets\//i.test(logo)) logo = `/${logo}`;
+  if (logo && !/^(https:\/\/|\/)/i.test(logo)) throw Error('Logo must be an https URL or a path starting with /.');
   const heading = input.heading?.trim() || null;
   if (heading && heading.length > 200) throw Error('Heading is too long.');
   const welcome = input.welcome_message?.trim() || null;

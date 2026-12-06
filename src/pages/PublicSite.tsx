@@ -73,6 +73,7 @@ export default function PublicSite() {
           activeSlug={activeSlug}
           onNavigate={setActiveSlug}
           onSubmitInquiry={input => submitWebsiteInquiry(slug, input).then(() => undefined)}
+          bookingPath={bookingPath}
           viewport="desktop"
         />
       </div>

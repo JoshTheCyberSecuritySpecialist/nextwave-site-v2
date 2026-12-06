@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useOutletContext } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import type { CrmSelection } from '../../lib/crm';
@@ -11,6 +11,8 @@ import {
   websiteError,
   type WebsiteStatus,
 } from '../../lib/crm-website';
+import { assessPublishIssues } from '../../lib/website-sections.mjs';
+import { getBookingPublication } from '../../lib/public-booking';
 import { SectionStudio } from '../../components/website/SectionStudio';
 import type { WebsiteContent } from '../../components/website/WebsiteRenderer';
 
@@ -30,6 +32,9 @@ export default function WebsiteStudio() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [viewport, setViewport] = useState<'desktop' | 'mobile'>('desktop');
+  const [editorDirty, setEditorDirty] = useState(false);
+  const [bookingPath, setBookingPath] = useState<string | null>(null);
+  const [copyNotice, setCopyNotice] = useState('');
 
   async function refresh() {
     if (!session?.access_token) return;
@@ -53,13 +58,26 @@ export default function WebsiteStudio() {
     return () => { stopped = true; };
   }, [workspace.organizationId, workspace.websiteEnabled, session?.access_token]);
 
+  useEffect(() => {
+    let stopped = false;
+    getBookingPublication(workspace.organizationId)
+      .then(published => {
+        if (stopped) return;
+        setBookingPath(published ? `/book/${workspace.slug}` : null);
+      })
+      .catch(() => { if (!stopped) setBookingPath(null); });
+    return () => { stopped = true; };
+  }, [workspace.organizationId, workspace.slug]);
+
   async function onGenerate() {
     if (!session?.access_token) return;
+    if (editorDirty && !window.confirm('You have unsaved website edits. Generate anyway and discard them?')) return;
     setBusy('generate');
     setError('');
     setNotice('');
     try {
       const result = await generateWebsite(session.access_token, workspace.organizationId, newIdempotencyKey());
+      setEditorDirty(false);
       await refresh();
       if (result.fixture) setNotice('Fixture draft saved for local testing. This is not live AI generation.');
       else if (result.duplicate) setNotice('Existing generation result reused.');
@@ -74,6 +92,10 @@ export default function WebsiteStudio() {
 
   async function onPublish() {
     if (!session?.access_token || !status?.draftRevision?.id) return;
+    if (editorDirty) {
+      setError('Save your draft before publishing. Unsaved edits are not on the publishable revision yet.');
+      return;
+    }
     setBusy('publish');
     setError('');
     setNotice('');
@@ -83,7 +105,7 @@ export default function WebsiteStudio() {
       setPublicPath(result.publicPath);
       setNotice(`Published to ${result.publicPath}`);
     } catch (reason) {
-      setError(websiteError(reason, 'Publish failed. The live site was left unchanged.'));
+      setError(websiteError(reason, 'Publish failed. The live site was left unchanged. Your draft edits are still here.'));
       try { await refresh(); } catch { /* keep original error */ }
     } finally {
       setBusy('');
@@ -107,15 +129,28 @@ export default function WebsiteStudio() {
     }
   }
 
-  if (!workspace.websiteEnabled) {
-    return <p className="rounded-xl border border-gray-800 bg-[#0d1424] p-5 text-gray-200">This package does not include website generation.</p>;
+  async function copyPublicLink() {
+    if (!publicPath) return;
+    const absolute = publicPath.startsWith('http') ? publicPath : `${window.location.origin}${publicPath}`;
+    try {
+      await navigator.clipboard.writeText(absolute);
+      setCopyNotice('Live link copied.');
+    } catch {
+      setCopyNotice('Copy failed. Select the URL and copy it manually.');
+    }
   }
 
   const content = (status?.draftRevision?.content ?? null) as WebsiteContent | null;
   const remaining = Math.max(0, (status?.maxGenerationRuns ?? 0) - (status?.usedGenerationRuns ?? 0));
-  const unfinished = Array.isArray((content as WebsiteContent | null)?.unfinished)
-    ? (content as WebsiteContent).unfinished ?? []
-    : [];
+  const publishReview = useMemo(
+    () => assessPublishIssues((content || { pages: [] }) as Parameters<typeof assessPublishIssues>[0], { bookingPath }),
+    [content, bookingPath],
+  );
+  const liveStatus = status?.website?.status === 'published' ? 'Published' : (status?.website?.status ?? 'Draft');
+
+  if (!workspace.websiteEnabled) {
+    return <p className="rounded-xl border border-gray-800 bg-[#0d1424] p-5 text-gray-200">This package does not include website generation.</p>;
+  }
 
   return (
     <section className="space-y-8">
@@ -143,19 +178,49 @@ export default function WebsiteStudio() {
             <p className="mt-2 text-xl font-semibold">{status.intakeComplete ? 'Complete' : 'Incomplete'}</p>
           </div>
           <div className="rounded-xl border border-gray-800 bg-[#0d1424] p-5">
-            <p className="text-sm text-gray-400">Draft / live</p>
-            <p className="mt-2 text-xl font-semibold">{status.website?.status ?? 'draft'}</p>
+            <p className="text-sm text-gray-400">Site status</p>
+            <p className="mt-2 text-xl font-semibold">{liveStatus}</p>
+            <p className="mt-1 text-xs text-gray-400">{editorDirty ? 'Unsaved edits in the editor' : 'Editor matches the saved draft'}</p>
           </div>
           <div className="rounded-xl border border-gray-800 bg-[#0d1424] p-5">
             <p className="text-sm text-gray-400">Generation runs left</p>
             <p className="mt-2 text-xl font-semibold">{remaining} / {status.maxGenerationRuns}</p>
           </div>
           <div className="rounded-xl border border-gray-800 bg-[#0d1424] p-5">
-            <p className="text-sm text-gray-400">Public URL</p>
+            <p className="text-sm text-gray-400">Live URL</p>
             <p className="mt-2 text-sm font-semibold break-all">
               {publicPath ? <a className="text-[#7dd3f5] underline-offset-4 hover:underline" href={publicPath}>{publicPath}</a> : 'Not published'}
             </p>
+            {publicPath && (
+              <div className="mt-3 flex flex-wrap gap-2">
+                <a className="rounded-lg border border-gray-700 px-3 py-2 text-sm" href={publicPath} target="_blank" rel="noreferrer">Open site</a>
+                <button type="button" className="rounded-lg border border-gray-700 px-3 py-2 text-sm" onClick={() => { void copyPublicLink(); }}>Copy link</button>
+              </div>
+            )}
+            {copyNotice && <p className="mt-2 text-xs text-[#7dd3f5]" role="status">{copyNotice}</p>}
           </div>
+        </div>
+      )}
+
+      {(publishReview.blockers.length > 0 || publishReview.warnings.length > 0) && content && (
+        <div className="rounded-xl border border-gray-800 bg-[#0d1424] p-5">
+          <h2 className="text-lg font-semibold">Before you publish</h2>
+          {publishReview.blockers.length > 0 && (
+            <div className="mt-3">
+              <p className="text-sm font-semibold text-amber-100">Must fix</p>
+              <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-amber-100">
+                {publishReview.blockers.map(item => <li key={item.id}>{item.message}</li>)}
+              </ul>
+            </div>
+          )}
+          {publishReview.warnings.length > 0 && (
+            <div className="mt-3">
+              <p className="text-sm font-semibold text-gray-200">Optional improvements</p>
+              <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-gray-300">
+                {publishReview.warnings.map(item => <li key={item.id}>{item.message}</li>)}
+              </ul>
+            </div>
+          )}
         </div>
       )}
 
@@ -163,11 +228,17 @@ export default function WebsiteStudio() {
         <button type="button" disabled={!!busy || !status?.intakeComplete || remaining <= 0} className="min-h-11 rounded-lg bg-[#2283B8] px-4 font-semibold disabled:opacity-50" onClick={() => { void onGenerate(); }}>
           {busy === 'generate' ? 'Generating…' : 'Generate draft'}
         </button>
-        <button type="button" disabled={!!busy || !status?.draftRevision?.id || unfinished.length > 0} className="min-h-11 rounded-lg border border-[#2BB0E8] px-4 font-semibold disabled:opacity-50" onClick={() => { void onPublish(); }}>
+        <button
+          type="button"
+          disabled={!!busy || !status?.draftRevision?.id || !publishReview.canPublish || editorDirty}
+          className="min-h-11 rounded-lg border border-[#2BB0E8] px-4 font-semibold disabled:opacity-50"
+          onClick={() => { void onPublish(); }}
+        >
           {busy === 'publish' ? 'Publishing…' : 'Publish draft'}
         </button>
         {!status?.intakeComplete && <p className="self-center text-sm text-amber-200">Finish website intake before generating.</p>}
-        {unfinished.length > 0 && <p className="self-center text-sm text-amber-200">Replace example text before publishing. The live site stays as it is until you publish.</p>}
+        {editorDirty && <p className="self-center text-sm text-amber-200">Save the draft before publishing.</p>}
+        {!bookingPath && <p className="self-center text-sm text-amber-200">Booking page is off, so Book buttons go to Contact until you turn booking on.</p>}
       </div>
 
       {revisions.length > 0 && (
@@ -197,15 +268,23 @@ export default function WebsiteStudio() {
 
       {content?.pages && content.pages.length > 0 && status?.draftRevision?.id && session?.access_token ? (
         <SectionStudio
-          key={status.draftRevision.id}
+          key={`${workspace.organizationId}:${status.website?.id || 'site'}`}
           accessToken={session.access_token}
           organizationId={workspace.organizationId}
           baseRevisionId={status.draftRevision.id}
           initialContent={content}
           viewport={viewport}
           onViewport={setViewport}
-          onSaved={async () => {
+          bookingPath={bookingPath}
+          onDirtyChange={setEditorDirty}
+          onSaved={async result => {
             setNotice('Draft saved. The public site stays on the last published version until you publish.');
+            setStatus(current => current ? {
+              ...current,
+              draftRevision: current.draftRevision
+                ? { ...current.draftRevision, id: result.revisionId, content: result.content as WebsiteContent }
+                : current.draftRevision,
+            } : current);
             await refresh();
           }}
         />

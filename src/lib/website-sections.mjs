@@ -31,10 +31,35 @@ const EXAMPLE_COPY = new Set([
   'Example button',
   'Example message',
   'Replace this example with how you want visitors to reach you.',
+  'Replace these labels with the styles and services your shop actually offers.',
+  'Replace with your real weekly hours before publishing.',
+  'Edit answers to match your shop policies.',
+  'Add your deposit and cancellation policy here.',
+  'List aftercare basics and what to bring on the day.',
+  'Keep these steps honest for your shop.',
+  'Primary service',
+  'Describe this service in intake before publishing.',
+  'Follow-up service',
+  'Add a short description customers will understand.',
+  'Service details come from your business intake. Replace placeholder copy before publishing.',
+  'Recent work',
+  'Add photos of healed work your shop is proud to show.',
+  'Portfolio photo 1',
+  'Portfolio photo 2',
+  'Portfolio photo 3',
+  'Add a short caption.',
+  'Visit the shop',
+  'Add your real street address, neighborhood, and how guests should arrive. Do not invent a location.',
 ]);
 
+const FIXTURE_UNFINISHED = [
+  'Tattoo shop fixture draft — replace copy and hours before publishing.',
+  'Fixture draft — replace with AI generation when GEMINI_API_KEY is configured.',
+];
+
 export const LIBRARY = Object.freeze([
-  { type: 'hero', label: 'Hero', blurb: 'Headline and one call to action' },
+  { type: 'hero', label: 'Hero', blurb: 'Headline, optional photo, and one call to action' },
+  { type: 'gallery', label: 'Portfolio', blurb: 'Photo grid for healed work or products' },
   { type: 'services_list', label: 'Services', blurb: 'A grid of what you offer' },
   { type: 'faq', label: 'FAQ', blurb: 'Questions and answers' },
   { type: 'steps', label: 'Steps', blurb: 'A numbered how-it-works list' },
@@ -43,6 +68,13 @@ export const LIBRARY = Object.freeze([
   { type: 'text', label: 'Text', blurb: 'A heading and a paragraph' },
   { type: 'contact_cta', label: 'Call to action', blurb: 'A closing prompt and button' },
   { type: 'contact_form', label: 'Contact form', blurb: 'A message form for the business inbox' },
+]);
+
+export const FONT_OPTIONS = Object.freeze([
+  { id: 'Source Sans 3', label: 'Source Sans', stack: '"Source Sans 3", "Segoe UI", sans-serif' },
+  { id: 'IBM Plex Sans', label: 'IBM Plex Sans', stack: '"IBM Plex Sans", "Segoe UI", sans-serif' },
+  { id: 'Libre Franklin', label: 'Libre Franklin', stack: '"Libre Franklin", "Segoe UI", sans-serif' },
+  { id: 'Source Serif 4', label: 'Source Serif', stack: '"Source Serif 4", Georgia, serif' },
 ]);
 
 export const LOOKS = Object.freeze([
@@ -76,7 +108,7 @@ export const LOOKS = Object.freeze([
     primary: '#C9A227',
     secondary: '#0A0A0A',
     font: 'Source Sans 3',
-    stack: ['hero', 'about', 'steps', 'services_list', 'faq', 'contact_cta'],
+    stack: ['hero', 'about', 'gallery', 'steps', 'services_list', 'faq', 'contact_cta'],
   },
 ]);
 
@@ -85,6 +117,7 @@ const ITEM_FIELDS = {
   services_list: { name: 'Service', description: 'Description', add: 'Add service' },
   steps: { name: 'Step', description: 'Details', add: 'Add step' },
   hours: { name: 'Day', description: 'Hours', add: 'Add day' },
+  gallery: { name: 'Photo label', description: 'Caption', add: 'Add photo' },
 };
 
 function clone(content) {
@@ -221,6 +254,20 @@ export function createStarterSection(type, id) {
       hidden: false,
     };
   }
+  if (type === 'gallery') {
+    return {
+      id,
+      type,
+      title: 'Recent work',
+      body: 'Add photos of healed work your shop is proud to show.',
+      items: [
+        blankItem('gallery', 1),
+        blankItem('gallery', 2),
+        blankItem('gallery', 3),
+      ],
+      hidden: false,
+    };
+  }
   return {
     id,
     type: 'text',
@@ -235,6 +282,7 @@ export function blankItem(type, index) {
   if (type === 'faq') return item(`question-${index}`, 'Example question', 'Replace this example answer.');
   if (type === 'hours') return item(`day-${index}`, 'Example day', 'Example hours');
   if (type === 'steps') return item(`step-${index}`, 'Example step', 'Replace this example description.');
+  if (type === 'gallery') return { ...item(`photo-${index}`, `Portfolio photo ${index}`, 'Add a short caption.'), imageUrl: '' };
   return item(`item-${index}`, 'Example service', 'Replace this example description.');
 }
 
@@ -245,6 +293,20 @@ function sectionCopy(section) {
     section?.ctaLabel,
     ...(Array.isArray(section?.items) ? section.items.flatMap(entry => [entry?.name, entry?.description]) : []),
   ].filter(value => typeof value === 'string' && value.trim());
+}
+
+export function fontStack(fontName) {
+  return FONT_OPTIONS.find(entry => entry.id === fontName)?.stack
+    || '"Source Sans 3", "Segoe UI", sans-serif';
+}
+
+export function readableOn(hex) {
+  const color = typeof hex === 'string' && /^#[0-9A-Fa-f]{6}$/.test(hex) ? hex : '#2283B8';
+  const r = Number.parseInt(color.slice(1, 3), 16);
+  const g = Number.parseInt(color.slice(3, 5), 16);
+  const b = Number.parseInt(color.slice(5, 7), 16);
+  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return luminance > 0.62 ? '#0A0F1E' : '#ffffff';
 }
 
 export function sectionUsesExampleCopy(section) {
@@ -260,7 +322,9 @@ export function syncPlaceholders(content) {
     }
   }
   const kept = (Array.isArray(next.unfinished) ? next.unfinished : [])
-    .filter(itemText => typeof itemText === 'string' && (!itemText.startsWith(PLACEHOLDER_PREFIX) || active.has(itemText)));
+    .filter(itemText => typeof itemText === 'string'
+      && !FIXTURE_UNFINISHED.includes(itemText)
+      && (!itemText.startsWith(PLACEHOLDER_PREFIX) || active.has(itemText)));
   for (const key of active) {
     if (!kept.includes(key)) kept.push(key);
   }
@@ -333,6 +397,16 @@ export function removeSection(content, pageSlug, sectionId) {
   return syncPlaceholders(next);
 }
 
+function normalizeImageUrl(value) {
+  if (typeof value !== 'string') return '';
+  const trimmed = value.trim();
+  if (!trimmed) return '';
+  if (/^assets\//i.test(trimmed)) return `/${trimmed}`;
+  if (!/^(https:\/\/|\/)/i.test(trimmed)) throw Error('Images need an https URL or a path starting with /.');
+  if (trimmed.length > 500) throw Error('Image URL is too long.');
+  return trimmed;
+}
+
 export function patchSection(content, pageSlug, sectionId, patch) {
   const next = clone(content);
   const section = pageOf(next, pageSlug).sections.find(entry => entry.id === sectionId);
@@ -341,15 +415,57 @@ export function patchSection(content, pageSlug, sectionId, patch) {
   if (Object.prototype.hasOwnProperty.call(patch, 'body')) section.body = patch.body;
   if (Object.prototype.hasOwnProperty.call(patch, 'ctaLabel')) section.ctaLabel = patch.ctaLabel;
   if (Object.prototype.hasOwnProperty.call(patch, 'ctaHref')) section.ctaHref = patch.ctaHref;
+  if (Object.prototype.hasOwnProperty.call(patch, 'imageUrl')) section.imageUrl = normalizeImageUrl(patch.imageUrl) || undefined;
   if (Object.prototype.hasOwnProperty.call(patch, 'hidden')) section.hidden = patch.hidden === true;
   if (Array.isArray(patch.items)) {
     if (patch.items.length > 12) throw Error('A section can have 12 items.');
-    section.items = patch.items.map((entry, index) => ({
-      key: typeof entry.key === 'string' && entry.key.trim() ? entry.key.trim().slice(0, 40) : `item-${index + 1}`,
-      name: typeof entry.name === 'string' ? entry.name : '',
-      description: typeof entry.description === 'string' ? entry.description : '',
-    }));
+    section.items = patch.items.map((entry, index) => {
+      const imageUrl = normalizeImageUrl(entry.imageUrl);
+      return {
+        key: typeof entry.key === 'string' && entry.key.trim() ? entry.key.trim().slice(0, 40) : `item-${index + 1}`,
+        name: typeof entry.name === 'string' ? entry.name : '',
+        description: typeof entry.description === 'string' ? entry.description : '',
+        ...(imageUrl ? { imageUrl } : {}),
+      };
+    });
   }
+  return syncPlaceholders(next);
+}
+
+export function patchTheme(content, themePatch) {
+  const next = clone(content);
+  const current = next.theme || {};
+  const primary = themePatch.primary ?? current.primary ?? '#2283B8';
+  const secondary = themePatch.secondary ?? current.secondary ?? '#0A0F1E';
+  if (!/^#[0-9A-Fa-f]{6}$/.test(primary) || !/^#[0-9A-Fa-f]{6}$/.test(secondary)) {
+    throw Error('Brand colors must be six-digit hex values.');
+  }
+  const font = FONT_OPTIONS.some(entry => entry.id === (themePatch.font ?? current.font))
+    ? (themePatch.font ?? current.font)
+    : 'Source Sans 3';
+  let logoUrl = current.logoUrl || '';
+  if (Object.prototype.hasOwnProperty.call(themePatch, 'logoUrl')) {
+    logoUrl = normalizeImageUrl(themePatch.logoUrl);
+  }
+  next.theme = {
+    primary,
+    secondary,
+    font,
+    ...(logoUrl ? { logoUrl } : {}),
+  };
+  return next;
+}
+
+export function moveItem(content, pageSlug, sectionId, fromIndex, toIndex) {
+  const next = clone(content);
+  const section = pageOf(next, pageSlug).sections.find(entry => entry.id === sectionId);
+  if (!section) throw Error('Section not found.');
+  const items = [...(section.items || [])];
+  if (fromIndex < 0 || fromIndex >= items.length) throw Error('Item not found.');
+  if (toIndex < 0 || toIndex >= items.length || toIndex === fromIndex) return content;
+  const [item] = items.splice(fromIndex, 1);
+  items.splice(toIndex, 0, item);
+  section.items = items;
   return syncPlaceholders(next);
 }
 
@@ -383,4 +499,53 @@ export function assertDraftReady(content) {
       }
     }
   }
+}
+
+export function assessPublishIssues(content, { bookingPath = null } = {}) {
+  const blockers = [];
+  const warnings = [];
+  const draft = syncPlaceholders(clone(content || { pages: [] }));
+  for (const item of draft.unfinished || []) {
+    blockers.push({ id: `unfinished:${item}`, message: unfinishedLabel(draft, item) });
+  }
+  for (const page of draft.pages || []) {
+    for (const section of page.sections || []) {
+      if (section.hidden) continue;
+      if (section.ctaLabel && !String(section.ctaHref || '').trim()) {
+        blockers.push({
+          id: `cta:${section.id}`,
+          message: `Add a link for the “${section.ctaLabel}” button in “${section.title || libraryLabel(section.type)}”.`,
+        });
+      }
+      if (String(section.ctaHref || '').startsWith('/book/') && !bookingPath) {
+        warnings.push({
+          id: `booking:${section.id}`,
+          message: 'Book Now points to booking, but the booking page is off. Turn booking on in CRM Booking, or change the button to Contact.',
+        });
+      }
+      if (section.type === 'gallery') {
+        const photos = (section.items || []).filter(entry => entry.imageUrl);
+        if ((section.items || []).length > 0 && photos.length === 0) {
+          warnings.push({
+            id: `gallery:${section.id}`,
+            message: 'Portfolio has no photos yet. Add images before publishing if you want guests to see your work.',
+          });
+        }
+      }
+      if (section.type === 'contact_form' && !section.title) {
+        warnings.push({
+          id: `contact:${section.id}`,
+          message: 'Add a clear contact heading so guests know how to reach you.',
+        });
+      }
+    }
+  }
+  if (!(draft.theme?.primary && draft.theme?.secondary)) {
+    warnings.push({ id: 'theme', message: 'Set brand colors so the published site matches your shop.' });
+  }
+  return {
+    blockers,
+    warnings,
+    canPublish: blockers.length === 0,
+  };
 }

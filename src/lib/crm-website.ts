@@ -51,7 +51,17 @@ export type WebsiteStatus = {
 };
 
 export function websiteError(reason: unknown, fallback: string) {
-  return reason instanceof Error && reason.message ? reason.message : fallback;
+  const message = reason instanceof Error ? reason.message : '';
+  if (message.includes('draft changed during edit')) {
+    return 'This draft changed since you opened it. Reload the draft, then save again.';
+  }
+  if (message.includes('unfinished content')) {
+    return 'Replace example text before publishing. The live site stays unchanged until you publish.';
+  }
+  if (message.includes('website not enabled')) {
+    return 'Website tools are not included in this workspace package.';
+  }
+  return message || fallback;
 }
 
 export async function loadBusinessProfile(organizationId: string) {

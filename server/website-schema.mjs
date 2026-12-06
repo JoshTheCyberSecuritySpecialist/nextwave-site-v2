@@ -13,11 +13,14 @@ export const SECTION_TYPES = Object.freeze([
   'faq',
   'steps',
   'text',
+  'gallery',
 ]);
 
 const HEX = /^#[0-9A-Fa-f]{6}$/;
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const INTERNAL_HREF = /^\/[A-Za-z0-9/_-]*$/;
+const IMAGE_URL = /^(https:\/\/[A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=%-]+|\/[A-Za-z0-9._~/-]*)$/;
+const FONT_NAMES = new Set(['Source Sans 3', 'IBM Plex Sans', 'Libre Franklin', 'Source Serif 4']);
 
 function text(value, max, { required = false, min = 0 } = {}) {
   if (value == null || value === '') {
@@ -35,6 +38,13 @@ function assertNoFabrication(value) {
   if (blocked.test(value)) throw Error('Invalid website content');
 }
 
+function validateImageUrl(value) {
+  const url = text(value, 500);
+  if (!url) return undefined;
+  if (!IMAGE_URL.test(url)) throw Error('Invalid website content');
+  return url;
+}
+
 function validateSection(section) {
   if (!section || typeof section !== 'object' || Array.isArray(section)) throw Error('Invalid website content');
   const type = text(section.type, 40, { required: true });
@@ -48,13 +58,20 @@ function validateSection(section) {
   if (ctaHref && !(INTERNAL_HREF.test(ctaHref) || ctaHref.startsWith('mailto:') || ctaHref.startsWith('tel:'))) {
     throw Error('Invalid website content');
   }
+  const imageUrl = validateImageUrl(section.imageUrl);
   assertNoFabrication(`${title}\n${body}`);
   const items = Array.isArray(section.items) ? section.items.slice(0, 12).map((item, index) => {
     if (!item || typeof item !== 'object') throw Error('Invalid website content');
     const name = text(item.name, 120, { required: true, min: 1 });
     const description = text(item.description, 800);
+    const itemImage = validateImageUrl(item.imageUrl);
     assertNoFabrication(`${name}\n${description}`);
-    return { name, description, key: text(item.key, 40) || `item-${index + 1}` };
+    return {
+      name,
+      description,
+      key: text(item.key, 40) || `item-${index + 1}`,
+      ...(itemImage ? { imageUrl: itemImage } : {}),
+    };
   }) : [];
   return {
     id,
@@ -63,6 +80,7 @@ function validateSection(section) {
     body: body || undefined,
     ctaLabel: ctaLabel || undefined,
     ctaHref: ctaHref || undefined,
+    imageUrl,
     items,
     hidden: section.hidden === true,
   };
@@ -111,7 +129,9 @@ export function validateWebsiteContent(raw, { maxPages = 3 } = {}) {
   const themeIn = raw.theme && typeof raw.theme === 'object' ? raw.theme : {};
   const primary = text(themeIn.primary, 7) || '#2283B8';
   const secondary = text(themeIn.secondary, 7) || '#0A0F1E';
-  const font = text(themeIn.font, 80) || 'Source Sans 3';
+  const fontRaw = text(themeIn.font, 80) || 'Source Sans 3';
+  const font = FONT_NAMES.has(fontRaw) ? fontRaw : 'Source Sans 3';
+  const logoUrl = validateImageUrl(themeIn.logoUrl);
   if (!HEX.test(primary) || !HEX.test(secondary)) throw Error('Invalid website content');
 
   const navigation = Array.isArray(raw.navigation)
@@ -134,7 +154,7 @@ export function validateWebsiteContent(raw, { maxPages = 3 } = {}) {
   return {
     schemaVersion: WEBSITE_SCHEMA_VERSION,
     pages,
-    theme: { primary, secondary, font },
+    theme: { primary, secondary, font, ...(logoUrl ? { logoUrl } : {}) },
     navigation,
     meta: { title: metaTitle, description: metaDescription },
     unfinished: Array.isArray(raw.unfinished)
@@ -172,8 +192,19 @@ function fixtureTattooWebsiteContent({ name, summary, maxPages, bookHref }) {
           id: 'about-shop',
           type: 'about',
           title: `About ${name}`,
-          body: `${name} is a tattoo shop draft. Replace this with your studio story, artists, and house style before publishing.`,
+          body: 'Replace this example with who you are and what you do.',
           items: [],
+        },
+        {
+          id: 'portfolio',
+          type: 'gallery',
+          title: 'Recent work',
+          body: 'Add photos of healed work your shop is proud to show.',
+          items: [
+            { key: 'photo-1', name: 'Portfolio photo 1', description: 'Add a short caption.' },
+            { key: 'photo-2', name: 'Portfolio photo 2', description: 'Add a short caption.' },
+            { key: 'photo-3', name: 'Portfolio photo 3', description: 'Add a short caption.' },
+          ],
         },
         {
           id: 'how-it-works',
@@ -235,6 +266,13 @@ function fixtureTattooWebsiteContent({ name, summary, maxPages, bookHref }) {
       description: `Contact ${name}.`,
       sections: [
         {
+          id: 'visit',
+          type: 'text',
+          title: 'Visit the shop',
+          body: 'Add your real street address, neighborhood, and how guests should arrive. Do not invent a location.',
+          items: [],
+        },
+        {
           id: 'contact-form',
           type: 'contact_form',
           title: 'Send a message',
@@ -256,7 +294,7 @@ function fixtureTattooWebsiteContent({ name, summary, maxPages, bookHref }) {
           type: 'contact_cta',
           title: 'Book online',
           body: 'Choose a consult or session on the booking page.',
-          ctaLabel: 'Open booking',
+          ctaLabel: 'Book a consult',
           ctaHref: bookHref,
           items: [],
         }] : []),

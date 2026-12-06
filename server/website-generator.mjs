@@ -12,10 +12,11 @@ const SYSTEM = [
   'You generate structured website copy for a small business on the Next Wave platform.',
   'Return one JSON object only.',
   'Use only supported page types: home, about, services, contact.',
-  'Use only supported section types: hero, about, services_list, contact_cta, contact_form, hours, faq, steps, text.',
-  'Do not invent testimonials, awards, licenses, credentials, years in experience, prices, addresses, staff biographies, or customer counts.',
+  'Use only supported section types: hero, about, services_list, contact_cta, contact_form, hours, faq, steps, text, gallery.',
+  'Do not invent testimonials, awards, licenses, credentials, years in experience, prices, addresses, staff biographies, customer counts, or portfolio images.',
   'Do not include http or https links. CTA hrefs may be /, /about, /services, /contact, /book/{slug}, mailto:, or tel:.',
   'When a booking path is provided, prefer that path for the primary CTA and include a contact_form section on the contact page.',
+  'For tattoo shops, include a gallery section with labeled empty photo slots the owner can fill later.',
   'Reflect only facts supplied in the business profile. Mark gaps in unfinished[].',
 ].join(' ');
 
@@ -187,6 +188,8 @@ export function createWebsiteGenerator({
 
   async function resolveBookingPath(organizationId, maxServices) {
     if (!(maxServices == null || maxServices > 0)) return '';
+    const settings = await rest(`/rest/v1/organization_settings?organization_id=eq.${organizationId}&select=booking_published`);
+    if (!Array.isArray(settings) || settings[0]?.booking_published !== true) return '';
     const orgs = await rest(`/rest/v1/organizations?id=eq.${organizationId}&select=slug`);
     const slug = Array.isArray(orgs) ? orgs[0]?.slug : '';
     return typeof slug === 'string' && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) ? `/book/${slug}` : '';

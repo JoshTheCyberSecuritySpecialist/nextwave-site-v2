@@ -75,6 +75,9 @@ test('generator uses labeled fixtures when no Gemini key and refuses invalid out
     if (href.includes('organization_entitlements') && href.includes('max_services')) {
       return { ok: true, json: async () => ([{ max_services: 10 }]) };
     }
+    if (href.includes('/organization_settings?') && href.includes('booking_published')) {
+      return { ok: true, json: async () => ([{ booking_published: true }]) };
+    }
     if (href.includes('/organizations?') && href.includes('select=slug')) {
       return { ok: true, json: async () => ([{ slug: 'harbor-dental' }]) };
     }

@@ -73,7 +73,15 @@ export function BookingPageChrome({
   const welcome = appearance.welcome_message ?? intro;
   const buttonLabel = appearance.button_label?.trim() || 'Book appointment';
   const buttonText = contrastText(accent);
+  const headingColor = theme === 'light'
+    ? (contrastText(accent) === '#0A0F1E' ? accent : '#0A0F1E')
+    : (contrastText(accent) === '#ffffff' ? accent : '#ffffff');
   const widthClass = viewport === 'mobile' ? 'max-w-[24rem]' : 'max-w-2xl';
+  const timezoneLabel = timezone
+    ? new Intl.DateTimeFormat('en-US', { timeZone: timezone, timeZoneName: 'short' })
+      .formatToParts(new Date())
+      .find(part => part.type === 'timeZoneName')?.value || timezone
+    : null;
 
   return (
     <div className={`${shell.page} ${widthClass} ${className}`}>
@@ -88,14 +96,14 @@ export function BookingPageChrome({
             className="mb-4 h-12 w-auto max-w-[12rem] object-contain"
           />
         )}
-        <h1 className="text-3xl font-bold" style={{ color: accent }}>{heading}</h1>
+        <h1 className="text-3xl font-bold" style={{ color: headingColor }}>{heading}</h1>
         {welcome && <p className={`mt-3 whitespace-pre-wrap ${shell.muted}`}>{welcome}</p>}
         {(location || phone || email || timezone) && (
           <dl className={`mt-4 space-y-1 text-sm ${shell.soft}`}>
             {location && <div>{location}</div>}
             {phone && <div>{phone}</div>}
             {email && <div>{email}</div>}
-            {timezone && <div>{timezone}</div>}
+            {timezoneLabel && <div>{timezoneLabel}</div>}
           </dl>
         )}
 
@@ -109,7 +117,7 @@ export function BookingPageChrome({
               const classNameButton = `min-h-11 w-full rounded-lg border px-4 py-3 text-left ${selected ? shell.serviceActive : shell.serviceIdle}`;
               if (!interactive) {
                 return (
-                  <li key={service.id} className={`${classNameButton} ${selected ? 'bg-black/5 dark:bg-white/10' : ''}`} style={selected ? { borderColor: accent } : undefined}>
+                  <li key={service.id} className={`${classNameButton} ${selected ? (theme === 'light' ? 'bg-black/5' : 'bg-white/10') : ''}`} style={selected ? { borderColor: accent } : undefined}>
                     <span className="font-medium">{service.name}</span>
                     <span className={`mt-1 block text-sm ${shell.soft}`}>{service.duration_minutes} minutes</span>
                     {service.description && <span className={`mt-1 block text-sm ${shell.muted}`}>{service.description}</span>}

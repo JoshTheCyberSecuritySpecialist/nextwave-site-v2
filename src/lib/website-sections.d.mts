@@ -1,4 +1,9 @@
-export type WebsiteSectionItem = { key?: string; name: string; description?: string };
+export type WebsiteSectionItem = {
+  key?: string;
+  name: string;
+  description?: string;
+  imageUrl?: string;
+};
 
 export type WebsiteSection = {
   id: string;
@@ -7,6 +12,7 @@ export type WebsiteSection = {
   body?: string;
   ctaLabel?: string;
   ctaHref?: string;
+  imageUrl?: string;
   items?: WebsiteSectionItem[];
   hidden?: boolean;
 };
@@ -19,16 +25,27 @@ export type WebsitePage = {
   sections: WebsiteSection[];
 };
 
+export type WebsiteTheme = {
+  primary?: string;
+  secondary?: string;
+  font?: string;
+  logoUrl?: string;
+};
+
 export type WebsiteDocument = {
   schemaVersion?: number;
   pages: WebsitePage[];
-  theme?: { primary?: string; secondary?: string; font?: string };
+  theme?: WebsiteTheme;
   navigation?: Array<{ label: string; href: string; order?: number }>;
   meta?: { title?: string; description?: string };
   unfinished?: string[];
 };
 
+export type PublishIssue = { id: string; message: string };
+
 export const LIBRARY: ReadonlyArray<{ type: string; label: string; blurb: string }>;
+
+export const FONT_OPTIONS: ReadonlyArray<{ id: string; label: string; stack: string }>;
 
 export const LOOKS: ReadonlyArray<{
   id: string;
@@ -52,5 +69,14 @@ export function moveSection(content: WebsiteDocument, pageSlug: string, sectionI
 export function moveSectionBy(content: WebsiteDocument, pageSlug: string, sectionId: string, direction: number): WebsiteDocument;
 export function removeSection(content: WebsiteDocument, pageSlug: string, sectionId: string): WebsiteDocument;
 export function patchSection(content: WebsiteDocument, pageSlug: string, sectionId: string, patch: Partial<WebsiteSection>): WebsiteDocument;
+export function patchTheme(content: WebsiteDocument, themePatch: Partial<WebsiteTheme>): WebsiteDocument;
+export function moveItem(content: WebsiteDocument, pageSlug: string, sectionId: string, fromIndex: number, toIndex: number): WebsiteDocument;
 export function applyLook(content: WebsiteDocument, lookId: string, options?: { replaceSections?: boolean }): WebsiteDocument;
 export function assertDraftReady(content: WebsiteDocument): void;
+export function assessPublishIssues(content: WebsiteDocument, options?: { bookingPath?: string | null }): {
+  blockers: PublishIssue[];
+  warnings: PublishIssue[];
+  canPublish: boolean;
+};
+export function fontStack(fontName: string | null | undefined): string;
+export function readableOn(hex: string | null | undefined): string;
