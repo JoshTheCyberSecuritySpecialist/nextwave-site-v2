@@ -1,5 +1,7 @@
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
+import { BookingPageChrome, bookingButtonStyle } from '../components/booking/BookingPageChrome';
+import { emptyAppearance } from '../lib/booking-appearance';
 import {
   createGuestBooking,
   formatBookingTime,
@@ -16,10 +18,6 @@ import {
 } from '../lib/public-booking';
 
 const fieldClass = 'mt-1 min-h-11 w-full rounded-lg border border-gray-700 bg-[#0A0F1E] px-3 text-white';
-
-function paint(value: string | null) {
-  return value && /^#[0-9A-Fa-f]{6}$/.test(value) ? value : undefined;
-}
 
 export default function Book() {
   const { slug = '' } = useParams();
@@ -98,26 +96,53 @@ export default function Book() {
     }
   }
 
+  const appearance = useMemo(() => emptyAppearance({
+    logo_path: page?.logo_path ?? null,
+    heading: page?.heading ?? page?.business_name ?? null,
+    welcome_message: page?.welcome_message ?? page?.booking_intro ?? null,
+    accent_color: page?.brand_accent ?? page?.brand_primary ?? '#2283B8',
+    theme: page?.theme === 'light' ? 'light' : 'dark',
+    button_label: page?.button_label ?? 'Book appointment',
+  }), [page]);
+
   const groups = page ? groupSlots(slots, page.timezone) : [];
+  const lightFields = appearance.theme === 'light';
+  const detailFieldClass = lightFields
+    ? 'mt-1 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-[#0A0F1E]'
+    : fieldClass;
 
   return (
-    <div className="min-h-screen bg-[#0A0F1E] px-4 py-10 text-white">
+    <div className={`min-h-screen px-4 py-10 ${appearance.theme === 'light' ? 'bg-[#f4f7fb] text-[#0A0F1E]' : 'bg-[#0A0F1E] text-white'}`}>
       <main className="mx-auto max-w-2xl">
-        {loading && <div className="h-64 animate-pulse rounded-xl bg-[#0d1424]" />}
-        {error && <p role="alert" className="mb-4 text-red-200">{error}</p>}
+        {loading && <div className="h-64 animate-pulse rounded-xl bg-[#0d1424]/40" />}
+        {error && <p role="alert" className="mb-4 text-red-600 dark:text-red-200">{error}</p>}
         {!loading && missing && <h1 className="text-3xl font-bold">This booking page is not available.</h1>}
         {!loading && page && (
-          <article className="rounded-xl border bg-[#0d1424] p-5 sm:p-6" style={{ borderColor: paint(page.brand_accent) ?? '#1f2937' }}>
-            <h1 className="text-3xl font-bold" style={{ color: paint(page.brand_primary) }}>{page.business_name}</h1>
-            {page.booking_intro && <p className="mt-3 whitespace-pre-wrap text-gray-200">{page.booking_intro}</p>}
-            <p className="mt-3 text-sm text-gray-400">{page.timezone}</p>
+          <BookingPageChrome
+            appearance={appearance}
+            businessName={page.business_name}
+            intro={page.booking_intro}
+            timezone={page.timezone}
+            location={page.location}
+            phone={page.phone}
+            email={page.email}
+            policies={page.policies}
+            services={page.services}
+            interactive
+            selectedServiceId={service?.id ?? null}
+            onSelectService={id => {
+              const next = page.services.find(item => item.id === id) ?? null;
+              setService(next);
+              setSlot(null);
+            }}
+          >
             {receipt ? (
               <section className="mt-8" aria-live="polite">
                 <h2 className="text-xl font-semibold">Appointment booked</h2>
-                <p className="mt-2 text-gray-200">
+                <p className="mt-2 opacity-90">
                   {receipt.service_name} with {receipt.business_name} on {formatBookingTime(receipt.starts_at, receipt.timezone, { weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' })}.
                 </p>
-                <p className="mt-3 text-sm text-gray-400">
+                <p className="mt-3 text-sm opacity-70">
                   {receipt.confirmation_queued
                     ? 'A confirmation email is queued for the address you entered. Keep this page until it arrives.'
                     : 'Save this confirmation. This page does not send an email.'}
@@ -125,34 +150,15 @@ export default function Book() {
               </section>
             ) : (
               <>
-                <h2 className="mt-8 text-lg font-semibold">Services</h2>
-                {page.services.length === 0 ? <p className="mt-2 text-gray-300">No services have been published.</p> : (
-                  <ul className="mt-3 space-y-2">
-                    {page.services.map(item => (
-                      <li key={item.id}>
-                        <button
-                          type="button"
-                          aria-pressed={service?.id === item.id}
-                          onClick={() => { setService(item); setSlot(null); }}
-                          className={`min-h-11 w-full rounded-lg border px-4 py-3 text-left ${service?.id === item.id ? 'border-[#2283B8] bg-[#2283B8]/20' : 'border-gray-700'}`}
-                        >
-                          <span className="font-medium">{item.name}</span>
-                          <span className="mt-1 block text-sm text-gray-400">{item.duration_minutes} minutes</span>
-                          {item.description && <span className="mt-1 block text-sm text-gray-300">{item.description}</span>}
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
                 {service && (
                   <section className="mt-8">
                     <h2 className="text-lg font-semibold">Open times</h2>
-                    {slotsLoading && <div className="mt-3 h-24 animate-pulse rounded-lg bg-[#0A0F1E]" />}
-                    {!slotsLoading && groups.length === 0 && <p className="mt-2 text-gray-300">No open times in the next two weeks.</p>}
+                    {slotsLoading && <div className="mt-3 h-24 animate-pulse rounded-lg bg-black/10" />}
+                    {!slotsLoading && groups.length === 0 && <p className="mt-2 opacity-80">No open times in the next two weeks.</p>}
                     <div className="mt-3 space-y-4">
                       {groups.map(([label, times]) => (
                         <section key={label}>
-                          <h3 className="text-sm font-semibold text-gray-300">{label}</h3>
+                          <h3 className="text-sm font-semibold opacity-80">{label}</h3>
                           <ul className="mt-2 flex flex-wrap gap-2">
                             {times.map(time => (
                               <li key={time.starts_at}>
@@ -160,7 +166,8 @@ export default function Book() {
                                   type="button"
                                   aria-pressed={slot?.starts_at === time.starts_at}
                                   onClick={() => setSlot(time)}
-                                  className={`min-h-11 rounded-lg border px-3 ${slot?.starts_at === time.starts_at ? 'border-[#2283B8] bg-[#2283B8] text-white' : 'border-gray-700'}`}
+                                  className="min-h-11 rounded-lg border px-3"
+                                  style={slot?.starts_at === time.starts_at ? bookingButtonStyle(appearance.accent_color) : undefined}
                                 >
                                   {formatBookingTime(time.starts_at, page.timezone, { hour: 'numeric', minute: '2-digit' })}
                                 </button>
@@ -175,29 +182,28 @@ export default function Book() {
                 {service && slot && (
                   <form className="mt-8 space-y-4" onSubmit={onSubmit}>
                     <h2 className="text-lg font-semibold">Your details</h2>
-                    <label className="block text-sm text-gray-300">Name
-                      <input required maxLength={200} autoComplete="name" value={name} onChange={event => setName(event.target.value)} className={fieldClass} />
+                    <label className="block text-sm opacity-80">Name
+                      <input required maxLength={200} autoComplete="name" value={name} onChange={event => setName(event.target.value)} className={detailFieldClass} />
                     </label>
-                    <label className="block text-sm text-gray-300">Email
-                      <input required type="email" maxLength={320} autoComplete="email" value={email} onChange={event => setEmail(event.target.value)} className={fieldClass} />
+                    <label className="block text-sm opacity-80">Email
+                      <input required type="email" maxLength={320} autoComplete="email" value={email} onChange={event => setEmail(event.target.value)} className={detailFieldClass} />
                     </label>
-                    <label className="block text-sm text-gray-300">Phone
-                      <input required maxLength={40} autoComplete="tel" value={phone} onChange={event => setPhone(event.target.value)} className={fieldClass} />
+                    <label className="block text-sm opacity-80">Phone
+                      <input required maxLength={40} autoComplete="tel" value={phone} onChange={event => setPhone(event.target.value)} className={detailFieldClass} />
                     </label>
-                    <button type="submit" disabled={saving} className="min-h-11 rounded-lg bg-[#2283B8] px-4 font-semibold disabled:opacity-50">
-                      {saving ? 'Booking…' : 'Book appointment'}
+                    <button
+                      type="submit"
+                      disabled={saving}
+                      className="min-h-11 rounded-lg px-4 font-semibold disabled:opacity-50"
+                      style={bookingButtonStyle(appearance.accent_color)}
+                    >
+                      {saving ? 'Booking…' : (appearance.button_label || 'Book appointment')}
                     </button>
                   </form>
                 )}
-                {page.policies && (
-                  <>
-                    <h2 className="mt-8 text-lg font-semibold">Policies</h2>
-                    <p className="mt-2 whitespace-pre-wrap text-gray-200">{page.policies}</p>
-                  </>
-                )}
               </>
             )}
-          </article>
+          </BookingPageChrome>
         )}
       </main>
     </div>

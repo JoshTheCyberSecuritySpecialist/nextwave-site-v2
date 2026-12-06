@@ -19,6 +19,11 @@ export type PublicBookingPage = {
   booking_intro: string | null;
   timezone: string;
   services: PublicService[];
+  logo_path?: string | null;
+  theme?: 'light' | 'dark' | null;
+  button_label?: string | null;
+  heading?: string | null;
+  welcome_message?: string | null;
 };
 
 export type BookingSlot = {
