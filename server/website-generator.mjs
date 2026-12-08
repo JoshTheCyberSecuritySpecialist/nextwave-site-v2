@@ -1,12 +1,11 @@
 import { createHash } from 'node:crypto';
-import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
+import { Type } from '@google/genai';
+import { generateGeminiText, mapGeminiError, resolveGeminiModel } from './gemini.mjs';
 import { fixtureWebsiteContent, validateWebsiteContent, WEBSITE_SCHEMA_VERSION } from './website-schema.mjs';
 
 const JWT = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const IDEMPOTENCY = /^[A-Za-z0-9_-]{16,80}$/;
-const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
-const MODELS = new Set([DEFAULT_MODEL, 'gemini-3.8-flash']);
 
 const SYSTEM = [
   'You generate structured website copy for a small business on the Next Wave platform.',
@@ -41,11 +40,6 @@ function originOf(url) {
   return parsed.origin;
 }
 
-function resolveModel(model) {
-  if (model == null || model === '') return DEFAULT_MODEL;
-  return typeof model === 'string' && MODELS.has(model) ? model : '';
-}
-
 function mappedError(body) {
   const text = body && typeof body.message === 'string' ? body.message : '';
   if (text.includes('unauthorized')) return 'Unauthorized';
@@ -60,25 +54,15 @@ function mappedError(body) {
 }
 
 export async function generateWebsiteWithGemini(apiKey, prompt, model) {
-  const ai = new GoogleGenAI({
+  return generateGeminiText({
     apiKey,
-    vertexai: false,
-    httpOptions: { timeout: 50_000, retryOptions: { attempts: 1 } },
-  });
-  const response = await ai.models.generateContent({
     model,
-    contents: prompt,
-    config: {
-      systemInstruction: SYSTEM,
-      maxOutputTokens: 4000,
-      responseMimeType: 'application/json',
-      responseSchema: RESPONSE_SCHEMA,
-      thinkingConfig: { thinkingLevel: model === 'gemini-3.8-flash' ? ThinkingLevel.LOW : ThinkingLevel.MINIMAL },
-      abortSignal: AbortSignal.timeout(50_000),
-      httpOptions: { timeout: 50_000, retryOptions: { attempts: 1 } },
-    },
+    prompt,
+    systemInstruction: SYSTEM,
+    maxOutputTokens: 4000,
+    responseMimeType: 'application/json',
+    responseSchema: RESPONSE_SCHEMA,
   });
-  return response.text;
 }
 
 function parseGeneratedJson(raw) {
@@ -137,7 +121,7 @@ export function createWebsiteGenerator({
 }) {
   const origin = originOf(url);
   if (typeof serviceKey !== 'string' || serviceKey.length < 20) throw Error('Supabase service key required');
-  const chosen = resolveModel(model);
+  const chosen = resolveGeminiModel(model);
   if (!chosen) throw Error('Invalid Gemini model');
   const headers = {
     apikey: serviceKey,
@@ -226,9 +210,7 @@ export function createWebsiteGenerator({
     try {
       raw = await generateWebsiteWithGemini(apiKey, prompt, chosen);
     } catch (error) {
-      const status = error && typeof error === 'object' ? error.status : undefined;
-      if (status === 429) throw Error('Gemini rate limit reached');
-      throw Error('Gemini request failed');
+      throw Error(mapGeminiError(error));
     }
     const content = validateWebsiteContent(parseGeneratedJson(raw), { maxPages });
     return { content, provider: 'gemini', fixture: false, providerRequestId: null };

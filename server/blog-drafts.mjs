@@ -1,4 +1,5 @@
-import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
+import { Type } from '@google/genai';
+import { generateGeminiText, mapGeminiError, resolveGeminiModel, GEMINI_MODELS } from './gemini.mjs';
 
 const ADMIN_EMAIL = 'joshua@nextwavedigitalsolution.com';
 const JWT = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
@@ -6,10 +7,16 @@ const REQUEST_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 const CATEGORIES = ['Web Development', 'Cybersecurity', 'AI Automation', 'IT Support', 'Case Studies'];
 const LENGTHS = { short: 1200, standard: 2500, long: 4000 };
 const LINKS = new Set(['/', '/services', '/contact', '/web-development', '/cybersecurity', '/automation-ai', '/local-it-support']);
-const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
-const MODELS = new Set([DEFAULT_MODEL, 'gemini-3.8-flash']);
 const SYSTEM = 'You write draft blog posts for Next Wave Digital Solutions. Return one JSON object and no other text. Do not invent statistics, testimonials, awards, guarantees, or external citations. Do not include http or https links. Internal links may use only /, /services, /contact, /web-development, /cybersecurity, /automation-ai, and /local-it-support.';
-const KEPT = new Set(['Invalid generated content', 'Gemini rate limit reached', 'Gemini request failed', 'Invalid Gemini model', 'AI drafting is not configured.']);
+const KEPT = new Set([
+  'Invalid generated content',
+  'Gemini rate limit reached',
+  'Gemini request failed',
+  'Invalid Gemini model',
+  'AI drafting is not configured.',
+  'Gemini API key is invalid or missing permissions.',
+  'Gemini model is not available for this API key.',
+]);
 
 function originOf(url) {
   let parsed;
@@ -30,16 +37,9 @@ function slugify(title) {
   return slug;
 }
 
-function resolveModel(model) {
-  if (model == null || model === '') return DEFAULT_MODEL;
-  return typeof model === 'string' && MODELS.has(model) ? model : '';
-}
-
 function asDraftError(error) {
   if (error instanceof Error && KEPT.has(error.message)) throw error;
-  const status = error && typeof error === 'object' ? error.status : undefined;
-  if (status === 429) throw Error('Gemini rate limit reached');
-  throw Error('Gemini request failed');
+  throw Error(mapGeminiError(error));
 }
 
 function articleFrom(raw, category) {
@@ -61,40 +61,31 @@ function articleFrom(raw, category) {
 }
 
 export async function generateWithGemini(apiKey, prompt, maxTokens, model) {
-  const ai = new GoogleGenAI({
+  return generateGeminiText({
     apiKey,
-    vertexai: false,
-    httpOptions: { timeout: 50_000, retryOptions: { attempts: 1 } },
-  });
-  const response = await ai.models.generateContent({
     model,
-    contents: prompt,
-    config: {
-      systemInstruction: SYSTEM,
-      maxOutputTokens: maxTokens,
-      responseMimeType: 'application/json',
-      responseSchema: {
-        type: Type.OBJECT,
-        properties: {
-          title: { type: Type.STRING },
-          excerpt: { type: Type.STRING },
-          content: { type: Type.STRING },
-        },
-        required: ['title', 'excerpt', 'content'],
+    prompt,
+    systemInstruction: SYSTEM,
+    maxOutputTokens: maxTokens,
+    responseMimeType: 'application/json',
+    responseSchema: {
+      type: Type.OBJECT,
+      properties: {
+        title: { type: Type.STRING },
+        excerpt: { type: Type.STRING },
+        content: { type: Type.STRING },
       },
-      thinkingConfig: { thinkingLevel: model === 'gemini-3.8-flash' ? ThinkingLevel.LOW : ThinkingLevel.MINIMAL },
-      abortSignal: AbortSignal.timeout(50_000),
-      httpOptions: { timeout: 50_000, retryOptions: { attempts: 1 } },
+      required: ['title', 'excerpt', 'content'],
     },
   });
-  return response.text;
 }
 
-export async function completeWithGemini(apiKey, prompt, maxTokens, model = DEFAULT_MODEL, generate = generateWithGemini) {
-  if (!MODELS.has(model)) throw Error('Invalid Gemini model');
+export async function completeWithGemini(apiKey, prompt, maxTokens, model = '', generate = generateWithGemini) {
+  const chosen = resolveGeminiModel(model);
+  if (!chosen || !GEMINI_MODELS.has(chosen)) throw Error('Invalid Gemini model');
   let raw;
   try {
-    raw = await generate(apiKey, prompt, maxTokens, model);
+    raw = await generate(apiKey, prompt, maxTokens, chosen);
   } catch (error) {
     asDraftError(error);
   }
@@ -106,7 +97,8 @@ export async function completeWithGemini(apiKey, prompt, maxTokens, model = DEFA
 export function createBlogDrafts({ url, serviceKey, apiKey = '', model = '', fetchImpl = fetch, complete, adminEmail = ADMIN_EMAIL, now = Date.now }) {
   const origin = originOf(url);
   if (typeof serviceKey !== 'string' || serviceKey.length < 20) throw Error('Supabase service key required');
-  const chosen = resolveModel(model);
+  const chosen = resolveGeminiModel(model);
+  if (!chosen) throw Error('Invalid Gemini model');
   const completeDraft = complete ?? ((key, prompt, maxTokens) => completeWithGemini(key, prompt, maxTokens, chosen));
   const saved = new Map();
   const calls = [];

@@ -50,7 +50,12 @@ function failCrm(reply, error, fallback) {
   if (message === 'Website not found') return reply(404, { error: message });
   if (message === 'Website generation is not configured.') return reply(503, { error: message });
   if (message === 'Invalid generated content') return reply(502, { error: message });
-  if (message === 'Gemini rate limit reached' || message === 'Gemini request failed') return reply(502, { error: message });
+  if (
+    message === 'Gemini rate limit reached'
+    || message === 'Gemini request failed'
+    || message === 'Gemini API key is invalid or missing permissions.'
+    || message === 'Gemini model is not available for this API key.'
+  ) return reply(502, { error: message });
   if (message === 'Website publishing is not included in this package.') return reply(403, { error: message });
   if (message === 'Invalid website content') return reply(400, { error: 'This draft could not be saved. Check links and section text.' });
   if (message === 'Draft changed during edit') return reply(409, { error: message });
@@ -223,7 +228,14 @@ export function productionServer({ payments, admin, drafts, provisioning, messag
           if (message === 'Invalid draft request') return reply(400, { error: 'Invalid draft request' });
           if (message === 'AI drafting is not configured.') return reply(503, { error: 'AI drafting is not configured.' });
           if (message === 'Invalid Gemini model') return reply(503, { error: 'Invalid Gemini model' });
-          if (message === 'Generation limit reached' || message === 'Gemini rate limit reached' || message === 'Invalid generated content' || message === 'Gemini request failed') return reply(502, { error: message });
+          if (
+            message === 'Generation limit reached'
+            || message === 'Gemini rate limit reached'
+            || message === 'Invalid generated content'
+            || message === 'Gemini request failed'
+            || message === 'Gemini API key is invalid or missing permissions.'
+            || message === 'Gemini model is not available for this API key.'
+          ) return reply(502, { error: message });
           return reply(503, { error: 'The draft could not be saved.' });
         }
         return reply(200, result);

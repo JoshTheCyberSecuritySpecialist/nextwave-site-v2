@@ -66,12 +66,10 @@ test('blog drafts stay unpublished and reject unsafe generation', async () => {
     complete: async () => { throw Object.assign(new Error('quota'), { status: 429 }); },
   });
   await assert.rejects(limited.create(adminJwt, { ...input, requestId: '88888888-8888-4888-8888-888888888888' }), /Gemini rate limit reached/);
-  let modelCalls = 0;
-  await assert.rejects(createBlogDrafts({
+  assert.throws(() => createBlogDrafts({
     url: 'https://example.supabase.co', serviceKey, apiKey: 'server-key', model: 'gemini-4-argon', fetchImpl,
-    complete: async () => { modelCalls += 1; return article(); },
-  }).create(adminJwt, { ...input, requestId: '99999999-9999-4999-8999-999999999999' }), /Invalid Gemini model/);
-  assert.equal(modelCalls, 0);
+    complete: async () => article(),
+  }), /Invalid Gemini model/);
   const unsafe = createBlogDrafts({
     url: 'https://example.supabase.co', serviceKey, apiKey: 'server-key', fetchImpl,
     complete: async () => JSON.stringify({ title: 'A study says 90 percent', excerpt: 'According to https://example.com this is guaranteed.', content: `${content}\nhttps://example.com` }),
